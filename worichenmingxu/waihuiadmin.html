@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAYC-A 管理后台</title>
+<script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+<style>
+:root{--bg:#12060a;--panel:#1f0a10;--line:#5a1f2c;--white:#fff5f2;--red:#e11d48;--gold:#f5c451;--green:#34d399;--muted:#c9a0a8}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;font:14px Inter,system-ui,sans-serif;color:var(--white);background:radial-gradient(ellipse at 15% 8%,#7a1029 0,transparent 40%),#12060a}
+.card{background:linear-gradient(145deg,#260b13,#1a0810);border:1px solid var(--line);border-radius:13px;padding:18px;margin-bottom:16px}
+h2{font-size:15px;margin:0 0 12px;color:var(--gold)}
+button{background:linear-gradient(100deg,#e11d48,#be123c);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;margin-right:8px}
+button.gold{background:linear-gradient(100deg,#f5c451,#d99b2b);color:#2a0d15}
+input{padding:8px;border-radius:8px;border:1px solid var(--line);background:#160710;color:#fff;margin-right:8px;margin-bottom:8px}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:12px}
+th,td{padding:8px;border-bottom:1px solid #3a111c;text-align:left}
+th{color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.stat{background:#160710;padding:12px;border-radius:8px}
+.stat .v{font-size:16px;color:var(--green)}
+.addr{font-size:11px;color:var(--muted);word-break:break-all}
+.err{color:#ff899a;font-size:12px;padding:6px 0}
+</style>
+</head>
+<body>
+<div class="card">
+  <h2>管理员连接（仅部署钱包）</h2>
+  <button id="connectBtn">连接 MetaMask</button>
+  <div class="addr" id="adminAddr"></div>
+  <div class="err" id="connErr"></div>
+</div>
+
+<div class="card" id="panel" style="display:none">
+  <h2>全局统计</h2>
+  <button class="gold" id="statsBtn">一键统计</button>
+  <div class="grid" id="statsGrid" style="margin-top:12px"></div>
+</div>
+
+<div class="card" id="panel2" style="display:none">
+  <h2>用户明细（分页）</h2>
+  <input id="start" type="number" value="0" style="width:80px">
+  <input id="count" type="number" value="50" style="width:80px">
+  <button id="loadUsersBtn">加载</button>
+  <table id="userTable">
+    <thead><tr><th>地址</th><th>本金</th><th>待领利润</th><th>已领利润</th><th>级别</th><th>上级</th><th>已领次数</th><th>待领次数</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<div class="card" id="panel3" style="display:none">
+  <h2>参数修改</h2>
+  <div>
+    <input id="dailyRatePct" placeholder="日利率 %（如 0.5）" style="width:180px">
+    <button class="gold" id="setDailyRateBtn">设置日利率</button>
+    <span class="addr" id="curDailyRate"></span>
+  </div>
+  <div>
+    <input id="tier1" placeholder="一代门槛（枚）" style="width:150px">
+    <input id="tier2" placeholder="二代门槛（枚）" style="width:150px">
+    <button class="gold" id="setTiersBtn">设置代数奖门槛</button>
+    <span class="addr" id="curTiers"></span>
+  </div>
+  <div><input id="refR1" placeholder="一级推荐奖%"><input id="refR2" placeholder="二级推荐奖%"><button id="setRefBtn">设置推荐奖</button></div>
+  <div><input id="lv" placeholder="级别 1-5"><input id="threshold" placeholder="门槛(枚)"><button id="setThresholdBtn">设置门槛</button></div>
+  <div><input id="lv2" placeholder="级别 1-5"><input id="ratio" placeholder="比例%"><button id="setRatioBtn">设置比例</button></div>
+</div>
+
+<div class="card" id="panel4" style="display:none">
+  <h2>黑名单</h2>
+  <input id="blAddr" placeholder="用户地址" style="width:360px"><input id="blStatus" placeholder="true/false" style="width:100px"><button id="setBlBtn">设置</button>
+</div>
+
+<div class="card" id="panel5" style="display:none">
+  <h2>资金操作</h2>
+  <input id="injectAmt" placeholder="注入 RAYC-A 数量（枚）"><button class="gold" id="injectBtn">注入</button>
+  <input id="withdrawAmt" placeholder="提取数量（枚）"><button id="emergencyBtn">管理员提取</button>
+</div>
+
+<script>
+const CONTRACT_ADDRESS = "0x1795903250Eb062Ba40CA9Fa907da7AD97FF0820";
+const DEPLOYER = "0x682de732C647302D14900b26B2169DbC4609E220".toLowerCase();
+const ABI = [
+  "function deposit(uint256 amount)","function claimInterest()","function reinvest(uint256 amount)",
+  "function withdrawPrincipal(uint256 orderId)","function claimRefReward()","function claimLevelReward()",
+  "function inject(uint256 amount)","function emergencyWithdraw(uint256 amount)",
+  "function setBlacklist(address user,bool status)","function setLevelThreshold(uint8 lv,uint256 v)",
+  "function setLevelRatio(uint8 lv,uint256 v)","function setRefRatio(uint256 r1,uint256 r2)",
+  "function setDailyRate(uint256 rate)","function setRefTiers(uint256 t1,uint256 t2)",
+  "function getOrderCount(address user) view returns (uint256)",
+  "function getTeamInfo(address user) view returns (uint256,uint256,uint256,uint8,uint256,uint256,uint256)",
+  "function getGlobalStats() view returns (uint256,uint256,uint256,uint256,uint256,uint256,uint256)",
+  "function getUsers(uint256 start,uint256 count) view returns (address[])",
+  "function getUserDetail(address user) view returns (uint256,uint256,uint256,uint256,uint256,uint256,uint256,uint8,address,uint256,uint256)",
+  "function owner() view returns (address)",
+  "function dailyRate() view returns (uint256)",
+  "function refTier1() view returns (uint256)",
+  "function refTier2() view returns (uint256)",
+  "function levelThreshold(uint256) view returns (uint256)",
+  "function levelRatio(uint256) view returns (uint256)",
+  "function refRatio1() view returns (uint256)",
+  "function refRatio2() view returns (uint256)"
+];
+let provider, signer, contract, admin;
+const $ = id => document.getElementById(id);
+
+async function connect(){
+  const err = $("connErr"); err.textContent = "";
+  if(!window.ethereum){ err.textContent = "请安装 MetaMask 或使用支持 BSC 的钱包浏览器"; return; }
+  try {
+    await window.ethereum.request({method:"eth_requestAccounts"});
+    provider = new ethers.providers.Web3Provider(window.ethereum);
+    signer = provider.getSigner();
+    admin = (await signer.getAddress()).toLowerCase();
+    $("adminAddr").textContent = admin;
+    if (admin !== DEPLOYER) {
+      err.textContent = "❌ 仅部署钱包 " + DEPLOYER + " 可连接，当前钱包无权限";
+      provider = null; signer = null; contract = null; return;
+    }
+    contract = new ethers.Contract(CONTRACT_ADDRESS, ABI, signer);
+    const owner = (await contract.owner()).toLowerCase();
+    if (owner !== DEPLOYER) {
+      err.textContent = "❌ 合约 owner 为 " + owner + "，与部署钱包不一致"; contract = null; return;
+    }
+    ["panel","panel2","panel3","panel4","panel5"].forEach(id => $(id).style.display = "block");
+    await loadParams();
+  } catch(e) { err.textContent = "连接失败: " + (e.reason || e.message); }
+}
+$("connectBtn").onclick = connect;
+
+async function loadParams(){
+  try {
+    const r = await contract.dailyRate();
+    $("curDailyRate").textContent = "当前日利率: " + (Number(r.toString()) / 1e16) + "%";
+    const t1 = await contract.refTier1();
+    const t2 = await contract.refTier2();
+    $("curTiers").textContent = "当前门槛: 一代 " + ethers.utils.formatUnits(t1,18) + " / 二代 " + ethers.utils.formatUnits(t2,18);
+    const r1 = await contract.refRatio1();
+    const r2 = await contract.refRatio2();
+    $("refR1").placeholder = "一级推荐奖% (当前 " + r1.toString() + "%)";
+    $("refR2").placeholder = "二级推荐奖% (当前 " + r2.toString() + "%)";
+    for (let i = 1; i <= 5; i++) {
+      const th = await contract.levelThreshold(i);
+      const rt = await contract.levelRatio(i);
+      const el = document.getElementById("lvInfo" + i);
+      if (el) el.textContent = `T${i}: 门槛 ${ethers.utils.formatUnits(th,18)} / 比例 ${rt}%`;
+    }
+  } catch(e) {}
+}
+
+$("statsBtn").onclick = async () => {
+  if(!contract) return alert("先连接");
+  const s = await contract.getGlobalStats();
+  const items = [
+    ["合约总余额", ethers.utils.formatUnits(s[0],18)],
+    ["累计总存入", ethers.utils.formatUnits(s[1],18)],
+    ["当前有效本金", ethers.utils.formatUnits(s[2],18)],
+    ["累计已付利息", ethers.utils.formatUnits(s[3],18)],
+    ["累计已付推荐奖", ethers.utils.formatUnits(s[4],18)],
+    ["累计已付级别奖", ethers.utils.formatUnits(s[5],18)],
+    ["参与用户数", s[6].toString()]
+  ];
+  $("statsGrid").innerHTML = items.map(([k,v]) => `<div class="stat"><div>${k}</div><div class="v">${v}</div></div>`).join("");
+};
+
+$("loadUsersBtn").onclick = async () => {
+  if(!contract) return alert("先连接");
+  const start = Number($("start").value||0), count = Number($("count").value||50);
+  const users = await contract.getUsers(start, count);
+  const tbody = document.querySelector("#userTable tbody"); tbody.innerHTML = "";
+  for(const u of users){
+    const d = await contract.getUserDetail(u);
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td class="addr">${u}</td><td>${ethers.utils.formatUnits(d[0],18)}</td><td>${ethers.utils.formatUnits(d[1],18)}</td><td>${ethers.utils.formatUnits(d[2],18)}</td><td>T${d[7]}</td><td class="addr">${d[8]}</td><td>${d[9]}</td><td>${d[10]}</td>`;
+    tbody.appendChild(tr);
+  }
+};
+
+async function tx(fn){ try{ const t = await fn(); await t.wait(); alert("成功"); await loadParams(); }catch(e){ alert("失败: "+(e.reason||e.message)); } }
+
+$("setDailyRateBtn").onclick = () => {
+  const pct = Number($("dailyRatePct").value);
+  if (!pct || pct <= 0 || pct > 10) { alert("日利率需在 0–10% 之间"); return; }
+  const rate = ethers.utils.parseUnits(pct.toString(), 16);
+  tx(() => contract.setDailyRate(rate));
+};
+
+$("setTiersBtn").onclick = () => {
+  const t1 = $("tier1").value, t2 = $("tier2").value;
+  if (!t1 || !t2) { alert("请输入两个门槛"); return; }
+  const a1 = ethers.utils.parseUnits(t1, 18);
+  const a2 = ethers.utils.parseUnits(t2, 18);
+  if (a2.lt(a1)) { alert("二代门槛不能小于一代门槛"); return; }
+  tx(() => contract.setRefTiers(a1, a2));
+};
+
+$("setRefBtn").onclick = () => tx(() => contract.setRefRatio(Number($("refR1").value), Number($("refR2").value)));
+
+$("setThresholdBtn").onclick = () => {
+  const lv = Number($("lv").value), v = $("threshold").value;
+  if (lv < 1 || lv > 5) { alert("级别 1-5"); return; }
+  tx(() => contract.setLevelThreshold(lv, ethers.utils.parseUnits(v, 18)));
+};
+
+$("setRatioBtn").onclick = () => {
+  const lv = Number($("lv2").value), v = Number($("ratio").value);
+  if (lv < 1 || lv > 5) { alert("级别 1-5"); return; }
+  tx(() => contract.setLevelRatio(lv, v));
+};
+
+$("setBlBtn").onclick = () => tx(() => contract.setBlacklist($("blAddr").value, $("blStatus").value === "true"));
+
+$("injectBtn").onclick = () => {
+  const v = $("injectAmt").value;
+  tx(() => contract.inject(ethers.utils.parseUnits(v, 18)));
+};
+$("emergencyBtn").onclick = () => {
+  const v = $("withdrawAmt").value;
+  tx(() => contract.emergencyWithdraw(ethers.utils.parseUnits(v, 18)));
+};
+</script>
+</body>
+</html>
