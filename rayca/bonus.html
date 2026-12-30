@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>工作室分红中心 | Web3</title>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+<style>
+  /* ... 样式代码与之前完全一样，为了节省空间省略了 CSS，你直接用你原来的即可 ... */
+  :root{ --bg:#0a0506; --panel:rgba(20, 10, 12, 0.75); --line:rgba(255, 215, 0, 0.2); --txt:#f8f9fa; --muted:#9ca3af; --gold:#FFD700; --gold-dim:#B8860B; --red:#ef4444; --green:#10b981; }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent;}
+  body{ color:var(--txt); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; min-height:100vh; background-color: var(--bg); background-image: linear-gradient(rgba(255, 215, 0, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 215, 0, 0.03) 1px, transparent 1px), radial-gradient(circle at 50% -20%, rgba(239, 68, 68, 0.15) 0%, transparent 60%); background-size: 30px 30px, 30px 30px, 100% 100%; background-position: center top; overflow-x: hidden; }
+  .top-glow { position: absolute; top: -100px; left: 50%; transform: translateX(-50%); width: 600px; height: 300px; background: radial-gradient(ellipse, rgba(255, 215, 0, 0.15), transparent 70%); z-index: -1; pointer-events: none; }
+  .back-btn { position: fixed; top: 20px; left: 20px; display: flex; align-items: center; gap: 6px; color: var(--gold); text-decoration: none; font-size: 14px; font-weight: bold; background: rgba(0, 0, 0, 0.5); border: 1px solid var(--line); padding: 8px 16px; border-radius: 30px; backdrop-filter: blur(10px); transition: 0.3s; z-index: 100; }
+  .back-btn:hover { background: rgba(255, 215, 0, 0.1); box-shadow: 0 0 15px rgba(255, 215, 0, 0.2); }
+  .container { max-width: 600px; margin: 0 auto; padding: 80px 20px 40px; position: relative; z-index: 1; }
+  .header-card { display: flex; justify-content: space-between; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 20px; backdrop-filter: blur(12px); margin-bottom: 24px; }
+  .wallet-addr { font-family: monospace; color: var(--muted); font-size: 13px; }
+  .btn-connect { background: linear-gradient(135deg, var(--gold), var(--gold-dim)); color: #000; border: none; padding: 8px 20px; border-radius: 20px; font-weight: bold; font-size: 13px; cursor: pointer; transition: 0.2s; }
+  .main-card { background: linear-gradient(180deg, rgba(30, 15, 18, 0.9), rgba(15, 8, 10, 0.95)); border: 1px solid rgba(255, 215, 0, 0.3); border-radius: 24px; padding: 35px 20px; text-align: center; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), inset 0 0 30px rgba(255, 215, 0, 0.05); position: relative; overflow: hidden; margin-bottom: 24px; }
+  .main-card::before { content: ""; position: absolute; top: -50%; left: -50%; width: 200%; height: 200%; background: conic-gradient(from 0deg, transparent 0%, rgba(255,215,0,0.1) 20%, transparent 40%); animation: rotate 6s linear infinite; z-index: 0; pointer-events: none; }
+  @keyframes rotate { 100% { transform: rotate(360deg); } }
+  .main-card > * { position: relative; z-index: 1; }
+  .card-title { color: var(--gold); font-size: 14px; letter-spacing: 2px; margin-bottom: 10px; font-weight: 600; text-shadow: 0 0 10px rgba(255, 215, 0, 0.4); }
+  .total-amount { font-size: 48px; font-weight: 900; font-family: monospace; background: linear-gradient(135deg, #FFF8DC, #FFD700, #FFA500); -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 4px 10px rgba(255, 165, 0, 0.3)); margin-bottom: 5px; word-break: break-all; }
+  .total-currency { font-size: 16px; color: var(--gold-dim); font-weight: bold; }
+  .claimed-box { margin-top: 15px; padding-top: 15px; border-top: 1px dashed rgba(255, 215, 0, 0.2); display: flex; justify-content: center; align-items: center; gap: 8px; }
+  .claimed-label { font-size: 13px; color: var(--muted); }
+  .claimed-value { font-size: 16px; font-family: monospace; color: var(--green); font-weight: bold; }
+  .btn-claim { width: 100%; background: linear-gradient(95deg, #ef4444, #dc2626, #b91c1c); color: #fff; border: 1px solid rgba(255, 100, 100, 0.5); padding: 16px; border-radius: 40px; font-size: 18px; font-weight: bold; cursor: pointer; margin-top: 25px; box-shadow: 0 10px 25px rgba(220, 38, 38, 0.4); transition: 0.2s; display: flex; justify-content: center; align-items: center; gap: 8px; }
+  .btn-claim:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 15px 30px rgba(220, 38, 38, 0.6); }
+  .btn-claim:disabled { background: #333; color: #666; border-color: #444; box-shadow: none; cursor: not-allowed; }
+  .history-card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 20px; backdrop-filter: blur(12px); }
+  .history-title { font-size: 15px; color: var(--gold); font-weight: bold; margin-bottom: 15px; display: flex; align-items: center; gap: 8px; }
+  .history-title::before { content: "⛓️"; font-size: 16px; }
+  .list-container { max-height: 300px; overflow-y: auto; padding-right: 5px; }
+  .list-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 15px; background: rgba(0, 0, 0, 0.4); border-radius: 12px; margin-bottom: 10px; border: 1px solid rgba(255, 255, 255, 0.05); transition: 0.2s; }
+  .list-item:hover { border-color: rgba(255, 215, 0, 0.2); background: rgba(255, 215, 0, 0.05); }
+  .round-info { font-weight: bold; color: #d1d5db; font-size: 14px; }
+  .reward-amount { color: var(--gold); font-family: monospace; font-size: 15px; font-weight: bold; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: bold; margin-left: 8px; }
+  .badge.pending { background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.3); }
+  .badge.claimed { background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.3); }
+  .empty-msg { text-align: center; color: var(--muted); padding: 30px 0; font-size: 14px; }
+  .toasts { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 999; display: flex; flex-direction: column; gap: 10px; width: 90%; max-width: 400px;}
+  .toast { padding: 12px 20px; border-radius: 12px; font-size: 14px; font-weight: bold; background: rgba(20, 10, 12, 0.95); border: 1px solid var(--gold); box-shadow: 0 10px 30px rgba(0,0,0,0.8); text-align: center; animation: slideUp 0.3s ease; word-break: break-all; }
+  .toast.err { border-color: var(--red); color: #fca5a5; }
+  .toast.ok { border-color: var(--green); color: #6ee7b7; }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+  .loading-spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="top-glow"></div>
+<a href="index-6.html" class="back-btn">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+  返回首页
+</a>
+
+<div class="container">
+  <div class="header-card">
+    <div class="wallet-addr" id="walletDisplay">🦊 未连接钱包</div>
+    <button class="btn-connect" id="connectBtn" onclick="connectWallet()">连接</button>
+  </div>
+
+  <div class="main-card">
+    <div class="card-title">🎉 本期待领取总分红(7/15/22/29号) 🎉</div>
+    <div class="total-amount" id="totalPending">0.00</div>
+    <div class="total-currency">USDT</div>
+
+    <div class="claimed-box">
+      <span class="claimed-label">累计已领取:</span>
+      <span class="claimed-value" id="totalClaimed">0.00 USDT</span>
+    </div>
+    
+    <!-- 手续费提示 -->
+    <div style="font-size:12px; color:#f59e0b; margin-top:10px;">* 每次领取需扣除 10% 等值的 RAYT 作为生态手续费</div>
+
+    <button class="btn-claim" id="btnClaimAll" onclick="doClaimAll()" disabled>
+      💰 一键领取全部
+    </button>
+  </div>
+
+  <div class="history-card">
+    <div class="history-title">分红分发记录 (上链明细)</div>
+    <div class="list-container" id="historyList">
+      <div class="empty-msg">请连接钱包查看数据</div>
+    </div>
+  </div>
+</div>
+
+<div id="toasts" class="toasts"></div>
+
+<script>
+  // ⚠️ 配置区：填入你刚刚部署的 V2 合约地址
+  const DISTRIBUTOR_ADDRESS = "0x你的V2分配合约地址..."; 
+  const RAYT_ADDRESS = "0x88201e877C4FC38D2C1c3AF20A32234629f02405"; // RAYT 合约地址
+  const BSC_CHAIN_ID = 56n;
+
+  const ABI = [
+    "function currentRound() view returns (uint256)",
+    "function rewards(uint256, address) view returns (uint256)",
+    "function claimed(uint256, address) view returns (bool)",
+    "function getClaimTax(uint256 round, address user) view returns (uint256)", // 新增查询税费
+    "function claim(uint256 round)"
+  ];
+  
+  const ERC20_ABI = [
+    "function allowance(address owner, address spender) view returns (uint256)",
+    "function approve(address spender, uint256 amount) returns (bool)",
+    "function balanceOf(address) view returns (uint256)"
+  ];
+
+  let provider, signer, userAddress, contractRO, contractRW, raytContract;
+  let pendingRounds = [];
+
+  const $ = (id) => document.getElementById(id);
+
+  function toast(msg, type = "ok") {
+    const el = document.createElement("div"); 
+    el.className = `toast ${type}`; 
+    el.innerText = msg;
+    $("toasts").appendChild(el);
+    setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 300); }, 3500);
+  }
+  function fmt(v) { try { return Number(ethers.formatUnits(v, 18)).toFixed(2); } catch { return "0.00"; } }
+
+  async function init() {
+    if (!window.ethereum) return;
+    window.ethereum.on("accountsChanged", () => location.reload());
+    window.ethereum.on("chainChanged", () => location.reload());
+    provider = new ethers.BrowserProvider(window.ethereum);
+    contractRO = new ethers.Contract(DISTRIBUTOR_ADDRESS, ABI, provider);
+
+    try {
+      const accs = await window.ethereum.request({ method: "eth_accounts" });
+      if (accs.length) await handleAccount(accs[0]);
+    } catch (e) {}
+  }
+
+  async function connectWallet() {
+    if (!window.ethereum) return toast("请安装 Web3 钱包", "err");
+    try {
+      const accs = await window.ethereum.request({ method: "eth_requestAccounts" });
+      if (accs.length) await handleAccount(accs[0]);
+    } catch (e) { toast("连接被拒绝", "err"); }
+  }
+
+  async function handleAccount(addr) {
+    userAddress = addr;
+    $("walletDisplay").innerText = `🦊 ${addr.slice(0, 6)}...${addr.slice(-4)}`;
+    $("connectBtn").innerText = "已连接";
+    $("connectBtn").disabled = true;
+    $("connectBtn").style.opacity = "0.5";
+
+    provider = new ethers.BrowserProvider(window.ethereum);
+    const chainId = (await provider.getNetwork()).chainId;
+    if (chainId !== BSC_CHAIN_ID) {
+      try {
+        await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x38" }] });
+      } catch (e) {
+        toast("请手动切换至 BSC 主网", "err");
+        return;
+      }
+    }
+
+    signer = await provider.getSigner();
+    contractRW = new ethers.Contract(DISTRIBUTOR_ADDRESS, ABI, signer);
+    raytContract = new ethers.Contract(RAYT_ADDRESS, ERC20_ABI, signer);
+
+    loadRewards();
+  }
+
+  async function loadRewards() {
+    const listEl = $("historyList");
+    listEl.innerHTML = '<div class="empty-msg"><span class="loading-spinner"></span> 正在检索链上记录...</div>';
+    
+    try {
+      const round = Number(await contractRO.currentRound());
+      
+      if (round === 0) {
+        listEl.innerHTML = '<div class="empty-msg">暂无发放记录</div>';
+        $("totalPending").innerText = "0.00";
+        $("totalClaimed").innerText = "0.00 USDT";
+        $("btnClaimAll").disabled = true;
+        return;
+      }
+
+      let html = '';
+      let totalPending = 0n;
+      let totalClaimed = 0n;
+      pendingRounds = [];
+
+      for (let i = round; i >= 1; i--) {
+        const reward = await contractRO.rewards(i, userAddress);
+        
+        if (reward > 0n) {
+          const isClaimed = await contractRO.claimed(i, userAddress);
+          
+          if (isClaimed) {
+            totalClaimed += reward;
+          } else {
+            totalPending += reward;
+            pendingRounds.push(i);
+          }
+          
+          const badge = isClaimed ? '<span class="badge claimed">已领取</span>' : '<span class="badge pending">待领取</span>';
+            
+          html += `
+            <div class="list-item">
+              <div class="round-info">第 ${i} 期分红 ${badge}</div>
+              <div class="reward-amount">${fmt(reward)} USDT</div>
+            </div>
+          `;
+        }
+      }
+
+      if (!html) {
+        listEl.innerHTML = '<div class="empty-msg">该地址暂无分红记录</div>';
+        $("totalPending").innerText = "0.00";
+        $("totalClaimed").innerText = "0.00 USDT";
+        $("btnClaimAll").disabled = true;
+      } else {
+        listEl.innerHTML = html;
+        $("totalPending").innerText = fmt(totalPending);
+        $("totalClaimed").innerText = fmt(totalClaimed) + " USDT";
+        
+        if (pendingRounds.length > 0) {
+          $("btnClaimAll").disabled = false;
+          $("btnClaimAll").innerHTML = `💰 一键领取全部 (${pendingRounds.length} 期)`;
+        } else {
+          $("btnClaimAll").disabled = true;
+          $("btnClaimAll").innerHTML = `✅ 已全部领取`;
+        }
+      }
+
+    } catch (e) {
+      console.warn(e);
+      listEl.innerHTML = '<div class="empty-msg" style="color:#fca5a5;">获取数据失败，请刷新重试</div>';
+    }
+  }
+
+  async function doClaimAll() {
+    if (pendingRounds.length === 0) return;
+    if (!contractRW) return toast("请先连接钱包", "err");
+    
+    const btn = $("btnClaimAll");
+    btn.disabled = true;
+    btn.innerHTML = '<span class="loading-spinner"></span> 处理中...';
+
+    try {
+      // 1. 预估需要多少 RAYT 作为手续费
+      let totalRaytNeeded = 0n;
+      for (let i = 0; i < pendingRounds.length; i++) {
+          const tax = await contractRO.getClaimTax(pendingRounds[i], userAddress);
+          totalRaytNeeded += tax;
+      }
+
+      // 2. 检查并授权 RAYT
+      if (totalRaytNeeded > 0n) {
+          const allowance = await raytContract.allowance(userAddress, DISTRIBUTOR_ADDRESS);
+          if (allowance < totalRaytNeeded) {
+              toast("请先授权 RAYT 代币作为手续费...", "ok");
+              const txApprove = await raytContract.approve(DISTRIBUTOR_ADDRESS, ethers.MaxUint256);
+              await txApprove.wait();
+          }
+      }
+
+      // 3. 遍历领取
+      for (let i = 0; i < pendingRounds.length; i++) {
+        const round = pendingRounds[i];
+        toast(`正在领取第 ${round} 期分红...`, "ok");
+        const tx = await contractRW.claim(round);
+        await tx.wait();
+      }
+      
+      toast("🎉 恭喜，全部领取成功！", "ok");
+      loadRewards(); 
+    } catch (e) {
+      console.error(e);
+      toast("领取失败: " + (e.reason || e.message || "余额不足或取消"), "err");
+      btn.disabled = false;
+      btn.innerHTML = `💰 重新尝试领取`;
+    }
+  }
+
+  init();
+</script>
+</body>
+</html>
